@@ -14,13 +14,27 @@ CMD="${1:-serve}"
 PORT="${2:-${PORT:-8000}}"
 
 if command -v python3 >/dev/null 2>&1 && python3 -c "import sys; sys.exit(sys.version_info < (3, 12))" 2>/dev/null; then
-  PY=python3
+  SYS_PY=python3
 elif command -v python >/dev/null 2>&1; then
-  PY=python
+  SYS_PY=python
 else
   echo "Python 3.12+ not found on PATH." >&2
   exit 1
 fi
+
+# Everything runs inside the project's virtual environment (.venv), created on first use.
+# Linux/macOS venvs use bin/python; a venv made by Windows Python (Git Bash) uses Scripts/python.exe.
+venv_python() {
+  if [ -x .venv/bin/python ]; then echo .venv/bin/python
+  elif [ -x .venv/Scripts/python.exe ]; then echo .venv/Scripts/python.exe
+  fi
+}
+if [ -z "$(venv_python)" ]; then
+  echo "Creating virtual environment in .venv ..."
+  "$SYS_PY" -m venv .venv
+  "$(venv_python)" -m pip install --upgrade pip
+fi
+PY="$(venv_python)"
 
 install_deps() {
   if ! "$PY" -c "import fastapi, uvicorn, httpx, dotenv, pytest, pytest_asyncio" 2>/dev/null; then
