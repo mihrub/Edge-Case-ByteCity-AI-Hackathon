@@ -115,7 +115,8 @@ def _normalise(s: str) -> str:
     s = re.sub(r"\bcontains any of (?:these|the following),?\s*ignoring case\s*:?", " containsanyof ", s, flags=re.I)
     s = re.sub(r",?\s*(?:with\s+)?(?:this one included|including this one|this one counted|counting this one|"
                r"this one also counts|this event included|including this event|including the current one|"
-               r"the current one included)(?:\s*,(?!\s*(?:and|or)\b))?", " INCL ", s, flags=re.I)
+               r"the current one included)(?:\s+(?:too|as well|also))?(?:\s*,(?!\s*(?:and|or)\b))?", " INCL ", s,
+               flags=re.I)
     s = re.sub(r",?\s*(?:not counting this one|this one not counted|excluding this one)", " EXCL ", s, flags=re.I)
     s = re.sub(r"\b(?:of|for) (?:at least 10000(?: taka)?|10000(?: taka)? or more)(?: taka)?(?: each)?\b", " BIGAMT ", s,
                flags=re.I)
@@ -179,9 +180,11 @@ _TYPES = {"transfer": "TRANSFER", "mfs cash-out": "MFS_CASHOUT", "mfs cash out":
 
 _IMPLICIT = [
     (re.compile(r"\b(?:payee|recipient|someone|account)\b[^,]*\b(?:has|have|had)\s+never\s+(?:been\s+)?paid\b|"
-                r"\bnever paid (?:before|them|this payee)|\bnew payee\b", re.I),
+                r"\bnever paid (?:before|them|this payee)|\bnew payee\b|^the (?:payee|recipient) is new$", re.I),
      lambda m: ("counterparty.is_new", "eq", True)),
-    (re.compile(r"\bpayee\b[^,]*\b(?:has been|was|is)\s+confirmed\s+(?:as\s+)?(?:a\s+)?fraud", re.I),
+    (re.compile(r"\bpayee\b[^,]*\b(?:has been|was|is)\s+confirmed\s+(?:as\s+)?(?:a\s+)?fraud|"
+                r"\bconfirmed\s+(?:the|this|that)\s+(?:payee|recipient)\s+(?:as|to be)\s+(?:a\s+)?fraud|"
+                r"\b(?:payee|recipient)\b[^,]*\bis\s+an?\s+confirmed\s+fraud", re.I),
      lambda m: ("counterparty.confirmed_fraud", "eq", True)),
     (re.compile(r"\b(?:place|city|district|location)\b[^,]*\b(?:is|was)\s+(?:in\s+)?(?:the customer's|their|his|her)\s+"
                 r"usual\s+(?:city|district|place)(?: or district)?$|\b(?:made|happened|is)\s+in\s+(?:the customer's|their)\s+"
@@ -276,6 +279,10 @@ def _list_items(s: str):
             conns.add(m.group(1).lower())
             it = it[m.end():]
         cleaned.append(it)
+    if len(cleaned) > 1 and not conns and _count_ops(s) - len(_implicit_all(s)) <= 1:
+        # commas around an aside ("payees it never paid before, in the 90 minutes before this one, is ..."):
+        # a single comparison is one leaf, not a list
+        return [re.sub(r"\s*[,;]\s*", " ", s).strip()], None
     if len(cleaned) > 1 and len(conns) != 1:
         raise _Fail("list connector")
     return cleaned, (conns.pop() if conns else None)
@@ -330,15 +337,15 @@ def _cond(s: str, m: _Masked, depth=0):
     items, conn = _list_items(s)
     if len(items) > 1:
         return {"all" if conn == "and" else "any": [_cond(x, m, depth + 1) for x in items]}
-    # bare "A and B" / "A or B" only when there are several operator phrases
-    if _count_ops(s) >= 2:
-        for word in ("and", "or"):
-            pts = _split_points(s, (word,))
-            if pts:
-                try:
-                    return _binary(s, word, m, depth, top=True)
-                except _Fail:
-                    pass
+    # bare "A and B" / "A or B": split when both sides parse on their own (implicit leaves such as
+    # "the customer is elderly" have no operator word, so the operator count alone can miss them)
+    for word in ("and", "or"):
+        pts = _split_points(s, (word,))
+        if pts:
+            try:
+                return _binary(s, word, m, depth, top=True)
+            except _Fail:
+                pass
     return _leaf(s, m)
 
 
@@ -474,7 +481,7 @@ def _fact(phrase: str, t: str, w, op):
     """The one keyword the leaf's words describe. phrase = leaf without its operator; t = whole leaf."""
     since = bool(re.search(r"\bago\b|\bsince\b|minutes (?:have )?passed|how long", t)) and w is None
     maxx = _has(t, "largest", "biggest", "highest", "maximum", "max ")
-    summ = bool(re.search(r"\btotal\b|\bsum\b|added up|\bcombined\b|altogether|in total", t))
+    summ = bool(re.search(r"\btotal\b|\bsum\b|\badd(?:s|ed)? up\b|\bcombined\b|altogether|in total", t))
     distinct = _has(t, "different", "distinct")
     incl = "incl" in t
     W = w
@@ -576,7 +583,7 @@ def _fact(phrase: str, t: str, w, op):
             return "f.cashouts_10m"
         if W is not None:
             return f"f.cashouts_{W}m_undefined"
-    if _has(t, "bill payment") and W is not None:
+    if re.search(r"bill payments?|\bbills\b|\bpaid (?:a |\d+ )?(?:or more )?bills?\b", t) and W is not None:
         return "f.bills_20m" if W == 20 else f"f.bills_{W}m"
     if maxx and _has(t, "transfer") and W is not None:
         return "f.tr_max_60m" if W == 60 else f"f.tr_max_{W}m"
