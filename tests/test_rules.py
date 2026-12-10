@@ -136,3 +136,22 @@ async def test_hold_wins_over_approve_and_keeps_only_hold_reasons(client):
     await start(client, n)
     _, b = await post(client, n.transfer(ts(22, 10), 100))
     assert (b["decision"], b["reason_codes"]) == ("HOLD", ["MULE_ACTIVITY"])
+
+
+async def test_none_is_dropped_when_another_reason_is_present(client):
+    """Organiser clarification: when several reason codes include NONE, leave NONE out."""
+    always = {"all": []}
+    cases = [
+        # (rules as (decision, reason), expected decision, expected reason_codes)
+        ([("APPROVE", "NONE"), ("APPROVE", "MULE_ACTIVITY")], "APPROVE", ["MULE_ACTIVITY"]),
+        ([("HOLD", "CARD_TESTING"), ("HOLD", "NONE")], "HOLD", ["CARD_TESTING"]),
+        ([("DECLINE", "NONE"), ("DECLINE", "ACCOUNT_TAKEOVER"), ("DECLINE", "NONE")], "DECLINE", ["ACCOUNT_TAKEOVER"]),
+        ([("APPROVE", "NONE"), ("APPROVE", "NONE")], "APPROVE", ["NONE"]),       # only NONE: keep one
+    ]
+    for rs, decision, reasons in cases:
+        rules = ruleset(*(rule(always, d, r, priority=i, rid=f"R-{i}") for i, (d, r) in enumerate(rs)))
+        n = Night(rules=rules)
+        await start(client, n)
+        _, b = await post(client, n.transfer(ts(22, 10), 100))
+        assert (b["decision"], b["reason_codes"]) == (decision, reasons), rs
+        assert b["matched_rules"] == [f"R-{i}" for i in range(len(rs))]
