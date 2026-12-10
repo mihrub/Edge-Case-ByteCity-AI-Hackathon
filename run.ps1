@@ -21,7 +21,16 @@ Set-Location -Path $PSScriptRoot
 $python = Get-Command python -ErrorAction SilentlyContinue
 if ($null -eq $python) { $python = Get-Command py -ErrorAction SilentlyContinue }
 if ($null -eq $python) { Write-Error "Python 3.12+ not found on PATH."; exit 1 }
-$py = $python.Source
+
+# Everything runs inside the project's virtual environment (.venv), created on first use.
+$venvPy = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
+if (-not (Test-Path $venvPy)) {
+    Write-Host "Creating virtual environment in .venv ..."
+    & $python.Source -m venv .venv
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $venvPy -m pip install --upgrade pip
+}
+$py = $venvPy
 
 function Install-Deps {
     & $py -c "import fastapi, uvicorn, httpx, dotenv, pytest, pytest_asyncio" 2>$null
