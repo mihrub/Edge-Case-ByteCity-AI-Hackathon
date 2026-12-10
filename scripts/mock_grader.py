@@ -483,6 +483,50 @@ def h9_isolation():
     return out
 
 
+# --alt: the same rules said in other words (same meaning, so the same expected answers).
+# The parser was not tuned on these texts, so this run is the fairer estimate for hidden nights.
+ALT = {
+ ("H1", "R-BIG"): "Hold it for the analysts as mule activity when the amount is more than 8000 Taka. Keep checking the rest.",
+ ("H2", "R-VEL"): "When this account already sent at least 4 outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 10 minutes before this one, hold it for the analysts as mule activity and keep checking the rest.",
+ ("H3", "R-1"): "If it's a transfer to a payee the customer has never paid before and the amount is 3000 Taka or more, decline it as a social engineering scam, and don't check any further rules.",
+ ("H5", "R-H"): "Hold it for the analysts as mule activity if the amount is at least 20000 Taka, and keep checking the rest.",
+ ("H5", "R-D"): "Decline it as an account takeover and freeze the account when the payee has been confirmed as a fraudster by the analysts. Once that matches, don't check any further rules.",
+ ("H6", "R-A"): 'Hold it for the analysts as a social engineering scam if the memo contains any of these, ignoring case: "lottery", "পুরস্কার". Keep checking the rest.',
+ ("H6", "R-B"): "Decline it as mule activity when both the transfer is sent by RTGS and the amount is more than 50000 Taka, and keep checking the rest.",
+ ("H6", "R-D"): 'Approve it with no fraud reason when it is not the case that the payee\'s bank is one of these: "Sonali Bank", "Janata Bank". Keep checking the rest.',
+ ("H6", "R-E"): "Decline it as an account takeover if the customer's fraud rating is at least 80, and don't check any further rules.",
+ ("H6", "R-F"): "If the amount as a percentage of the customer's average monthly outgoing amount is at least 200, hold it for the analysts as a dormant reactivation and don't check any further rules.",
+ ("H6", "R-X"): "Decline it as an account takeover if whether the payee is new equals the number 1, and don't check any further rules.",
+ ("H6", "R-Y"): 'Hold it for the analysts as mule activity when both the memo is missing or null and the payee\'s bank is not equal to "BRAC Bank". Keep checking the rest.',
+ ("H6", "R-Z"): "Approve it with no fraud reason if either the customer first paid this payee 30 or more days ago or the hour on a Dhaka clock when it happened is 2 or less, and keep checking the rest.",
+ ("H7", "R-0"): "Hold it for the analysts as mule activity when the amount is at least 900000 Taka, and keep checking the rest.",
+ ("H7", "F1"): "Hold it for the analysts as an account takeover if the customer failed to log in at least 5 times in the 30 minutes before this event. Keep checking the rest.",
+ ("H7", "F2"): "Hold it for the analysts as an account takeover when the customer's latest SIM swap was 5 minutes ago or less, and keep checking the rest.",
+ ("H7", "F3"): "Hold it for the analysts as mule activity if this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, including this one, add up to at least 900000 Taka. Keep checking the rest.",
+ ("H7", "F4"): "Hold it for the analysts as mule activity when at least 5 different accounts sent transfers to this payee in the 30 minutes before this one, including this one, and keep checking the rest.",
+ ("H7", "F5"): "Hold it for the analysts as card testing if the biggest card payment made with this card in the 120 minutes before this one, including this one, is at least 900000 Taka. Keep checking the rest.",
+ ("H7", "F6"): "Hold it for the analysts as mule activity when the MFS cash-outs from this account in the 90 minutes before this one, including this one, were paid by at least 5 different agents, and keep checking the rest.",
+ ("H8", "C1"): "Decline it as card testing and freeze the account if this card made at least 3 card payments of 100 Taka or less each in the 10 minutes before this one. Don't check any further rules.",
+ ("H8", "C2"): "Hold it for the analysts as an account takeover when the customer last logged in successfully 2 minutes ago or less, and keep checking the rest.",
+ ("H8", "C3"): 'Hold it for the analysts as a social engineering scam if the memo on this account\'s most recent earlier transfer or MFS cash-out contains any of these, ignoring case: "gift card". Keep checking the rest.',
+ ("H8", "C4"): "Hold it for the analysts as mule activity when the biggest transfer from this account in the 60 minutes before this one is at least 900000 Taka, and keep checking the rest.",
+ ("H8", "C5"): "Hold it for the analysts as mule activity if this account's transfers to payees it had never paid before, in the 90 minutes before this one, add up to at least 20000 Taka. Keep checking the rest.",
+ ("H8", "C6"): "Decline it as a dormant reactivation when the balance the customer could still spend from the account just before this event is less than 1000 Taka, and keep checking the rest.",
+}
+
+
+def apply_alt(nights):
+    for n in nights:
+        key = n.name.split("-")[0]
+        for _, ds, _ in n.waves:
+            for d in ds:
+                ev = d["event"] or {}
+                rs = (ev.get("config") or {}).get("rules") or ev.get("rules")
+                if isinstance(rs, dict):
+                    for r in rs["rules"]:
+                        r["text"] = ALT.get((key, r["id"]), r["text"])
+
+
 # ---------------------------------------------------------------- runner
 class Client:
     def __init__(self, base):
@@ -585,6 +629,7 @@ async def main():
     ap.add_argument("--base-url", default="http://127.0.0.1:8000")
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--alt", action="store_true", help="say every rule in other words")
     a = ap.parse_args()
     random.seed(a.seed)
     client = Client(a.base_url.rstrip("/"))
@@ -592,6 +637,8 @@ async def main():
     print(f"GET /health -> {r.status_code} {r.text}")
     nights = [h1_rush(), h2_out_of_order(), h3_idempotency(), h4_validation(), h5_ledger(), h6_rule_engine(),
               h7_features_after_update(), h8_card_testing(), *h9_isolation()]
+    if a.alt:
+        apply_alt(nights)
     results, answers = [], {}
     # SESSION_START of every night first (sent alone, ACK awaited), then all nights at once
     await asyncio.gather(*(play(client, n, results, answers, a.verbose) for n in nights))
