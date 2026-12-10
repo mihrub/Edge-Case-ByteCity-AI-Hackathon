@@ -48,3 +48,19 @@ async def test_memo_and_first_seen_may_be_null(client):
     await start(client, n)
     status, body = await post(client, n.transfer(ts(22, 10), 1000, memo=None))
     assert status == 200 and body["decision"] == "APPROVE"
+
+
+async def test_received_at_before_ts_is_accepted(client):
+    """received_at is network metadata that nothing uses: never reject an event over it."""
+    n = Night()
+    await start(client, n)
+    ev = dict(n.transfer(ts(22, 10), 1000), received_at=ts(22, 9))
+    status, body = await post(client, ev)
+    assert status == 200 and body["balance_after"] == 99000
+
+
+async def test_ruleset_version_may_be_any_json_value(client):
+    n = Night()
+    n.rules = dict(n.rules, version=1)
+    status, body = await post(client, n.start())
+    assert status == 200 and body["decision"] == "ACK"

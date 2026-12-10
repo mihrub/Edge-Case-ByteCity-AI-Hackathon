@@ -112,7 +112,7 @@ DEFAULT = [F("decision", enum(DECISIONS)), F("reason", enum(REASONS))]
 def check_ruleset(o):
     if not isinstance(o, dict):
         raise Invalid(INVALID)
-    req(o, "version", is_str)
+    req(o, "version", lambda v: True)  # "for your logs only" (Rule Language §1.2): any JSON value
     req_obj(o, "default", DEFAULT)
     req(o, "rules", lambda v: isinstance(v, list))
     for r in o["rules"]:
@@ -188,9 +188,10 @@ def validate_event(e) -> str | None:
         if e["type"] not in TYPE_FIELDS:
             return "UNKNOWN_TYPE"
         req(e, "ts", is_ts)
+        # received_at must be a valid timestamp, but its relation to ts is not checked:
+        # no rule or pipeline step uses it (§7.2), and rejecting a real event over it
+        # would lose the event and stall the night behind its missing seq.
         req(e, "received_at", is_ts)
-        if parse_ts(e["received_at"]) < parse_ts(e["ts"]):
-            raise Invalid(INVALID)  # §7.2: received_at is never earlier than ts
         for check in TYPE_FIELDS[e["type"]]:
             check(e)
     except Invalid as err:
