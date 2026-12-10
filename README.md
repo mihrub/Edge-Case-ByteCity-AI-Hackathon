@@ -11,13 +11,27 @@ Byte City AI Hackathon, RUET CSE Fest 2K27, Mission 01. A real-time fraud-rule e
 
 ## Setup
 
+The run scripts create a virtual environment in `.venv` on first use, install `requirements.txt` into it, create `.env` from `.env.example`, and start the server:
+
+```powershell
+.\run.ps1            # Windows PowerShell   (test | replay | setup | serve -Port 9000 | serve -NoLLM)
+```
 ```bash
-pip install -r requirements.txt
-cp .env.example .env          # then set LLM_API_KEY
-uvicorn app.main:app --port 8000 --workers 1
+./run.sh             # Linux / macOS / Git Bash   (test | replay [port] | setup | serve [port]; NO_LLM=1)
 ```
 
-Always use **one worker**. Each night's state lives in process memory.
+Manual setup, if you prefer:
+
+```bash
+python -m venv .venv
+.venv\Scripts\Activate.ps1        # Windows PowerShell
+source .venv/bin/activate         # Linux / macOS
+pip install -r requirements.txt
+cp .env.example .env              # then set LLM_API_KEY (optional: the offline parser works without it)
+python -m uvicorn app.main:app --port 8000 --workers 1
+```
+
+`.venv` is gitignored: each person builds their own. Always use **one worker**, because each night's state lives in process memory.
 
 ## Tests
 
