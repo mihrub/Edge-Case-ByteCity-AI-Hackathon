@@ -96,7 +96,7 @@ The service must stay up **and unchanged** until 14 Dec 2026, 10 PM. Redeploying
 ## Open work items (pick one, write a test first)
 
 1. **Rule phrasings**: `tests/rule_cases.py` holds about 40 texts with hand-compiled bodies. `pytest tests/test_local_parser.py` checks the parser against them, and `scripts/compile_check.py` checks the LLM. Write new phrasings the desk could plausibly use (§1.7), add them, and fix `local_parser.py` or `prompt.py` until they pass. The parser must return `None` rather than guess.
-2. **`combine()` in `app/rules/engine.py`**: the spec doesn't say how several matching non-stop rules combine. The current choice is the strictest decision, with every matched reason in order. Re-read the spec and decide as a team.
+2. ~~`combine()`~~ settled by the organisers: the strictest decision wins (DECLINE > HOLD > APPROVE), and `reason_codes` keep only the reasons of matched rules with that decision. `matched_rules` still lists every matched rule.
 3. **Feature audit**: check every row of `FEATURES` in `app/features.py` against Rule Language §2: window, key, whether the current event counts, and the empty value.
 4. **Validation edge cases**: decide which "impossible values" count as `INVALID_FIELD`, then add tests.
 

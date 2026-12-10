@@ -104,3 +104,35 @@ async def test_beneficiary_add_and_first_seen_days(client):
                                 beneficiary={"account_id": "X-9", "bank": "B", "name": "N"}))
     _, b = await post(client, n.transfer(ts(22, 30, 59), 100, first_seen="2026-12-01"))
     assert b["facts"] == {"counterparty.mins_since_beneficiary_add": 30, "counterparty.first_seen_days": 9}
+
+
+async def test_reasons_come_only_from_rules_with_the_winning_decision(client):
+    """Organiser clarification: strictest decision wins (DECLINE > HOLD > APPROVE);
+    reason_codes keep only the reasons of matched rules with that decision,
+    while matched_rules still lists every matched rule in evaluation order."""
+    always = {"all": []}
+    rules = ruleset(
+        rule(always, "HOLD", "MULE_ACTIVITY", priority=1, rid="R-1"),
+        rule(always, "DECLINE", "ACCOUNT_TAKEOVER", priority=2, rid="R-2"),
+        rule(always, "APPROVE", "NONE", priority=3, rid="R-3"),
+        rule(always, "DECLINE", "CARD_TESTING", priority=4, rid="R-4"),
+        rule(always, "DECLINE", "ACCOUNT_TAKEOVER", priority=5, rid="R-5"),
+    )
+    n = Night(rules=rules)
+    await start(client, n)
+    _, b = await post(client, n.transfer(ts(22, 10), 100))
+    assert b["decision"] == "DECLINE"
+    assert b["matched_rules"] == ["R-1", "R-2", "R-3", "R-4", "R-5"]
+    assert b["reason_codes"] == ["ACCOUNT_TAKEOVER", "CARD_TESTING"]
+
+
+async def test_hold_wins_over_approve_and_keeps_only_hold_reasons(client):
+    always = {"all": []}
+    rules = ruleset(
+        rule(always, "APPROVE", "NONE", priority=1, rid="R-1"),
+        rule(always, "HOLD", "MULE_ACTIVITY", priority=2, rid="R-2"),
+    )
+    n = Night(rules=rules)
+    await start(client, n)
+    _, b = await post(client, n.transfer(ts(22, 10), 100))
+    assert (b["decision"], b["reason_codes"]) == ("HOLD", ["MULE_ACTIVITY"])
