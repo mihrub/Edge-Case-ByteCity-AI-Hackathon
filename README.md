@@ -31,7 +31,9 @@ cp .env.example .env              # then set LLM_API_KEY (optional: the offline 
 python -m uvicorn app.main:app --port 8000 --workers 1
 ```
 
-`.venv` is gitignored: each person builds their own. Always use **one worker**, because each night's state lives in process memory.
+`.venv` is gitignored: each person builds their own. `.env` is gitignored too: copy `.env.example` and put in your own key, never commit it.
+
+The official spec folder (`BYTECITY_AIHackathon_RUET_CSEFEST_2K27/`, from the contest zip) is not in the repo. Unzip it **next to** this repo, because `scripts/replay_night0.py` looks for `../BYTECITY_AIHackathon_RUET_CSEFEST_2K27/problem_set/Night_Watch_Night_0.json` (or pass `--file`). Always use **one worker**, because each night's state lives in process memory.
 
 ## Tests
 
@@ -41,6 +43,9 @@ pytest tests/test_ordering.py::test_rush_of_30_debits_never_overspends   # one t
 python scripts/replay_night0.py                     # Night 0 vs a running server (default http://127.0.0.1:8000)
 python scripts/replay_night0.py --base-url https://<deployed-url>
 python scripts/compile_check.py [-k name]           # LLM compiler vs tests/rule_cases.py (uses the API quota)
+python scripts/mock_grader.py [-v] [--base-url URL]  # 10 hidden-style nights, hand-derived answers, §11 score
+python scripts/load_test.py [--nights 20] [--pid N]  # p50/p95/p99/max latency, errors, server memory
+bash test.sh --host 127.0.0.1 --port 8000 [-v]       # black-box API contract suite (needs curl and jq)
 pytest tests/test_local_parser.py                   # deterministic parser vs tests/rule_cases.py
 ```
 
@@ -95,8 +100,8 @@ The service must stay up **and unchanged** until 14 Dec 2026, 10 PM. Redeploying
 
 ## Open work items (pick one, write a test first)
 
-1. **Rule phrasings**: `tests/rule_cases.py` holds about 40 texts with hand-compiled bodies. `pytest tests/test_local_parser.py` checks the parser against them, and `scripts/compile_check.py` checks the LLM. Write new phrasings the desk could plausibly use (§1.7), add them, and fix `local_parser.py` or `prompt.py` until they pass. The parser must return `None` rather than guess.
-2. **`combine()` in `app/rules/engine.py`**: the spec doesn't say how several matching non-stop rules combine. The current choice is the strictest decision, with every matched reason in order. Re-read the spec and decide as a team.
+1. **Rule phrasings**: `tests/rule_cases.py` holds about 80 texts with hand-compiled bodies. `pytest tests/test_local_parser.py` checks the parser against them, and `scripts/compile_check.py` checks the LLM. Write new phrasings the desk could plausibly use (§1.7), add them, and fix `local_parser.py` or `prompt.py` until they pass. The parser must return `None` rather than guess.
+2. ~~`combine()`~~ settled by the organisers: the strictest decision wins (DECLINE > HOLD > APPROVE), and `reason_codes` keep only the reasons of matched rules with that decision. `matched_rules` still lists every matched rule.
 3. **Feature audit**: check every row of `FEATURES` in `app/features.py` against Rule Language §2: window, key, whether the current event counts, and the empty value.
 4. **Validation edge cases**: decide which "impossible values" count as `INVALID_FIELD`, then add tests.
 

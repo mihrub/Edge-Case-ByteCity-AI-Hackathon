@@ -38,17 +38,18 @@ class RuleResult:
 def combine(matched: list, default: dict) -> tuple[str, list]:
     """Final decision and reason codes from the matched rules.
 
-    TEAM DECISION POINT: the spec does not say how several matching non-stop
-    rules combine. We take the strictest decision (DECLINE > HOLD > APPROVE)
-    and the reasons of all matched rules in evaluation order, de-duplicated,
-    with NONE dropped when a fraud reason is present. Change it here only.
+    Organiser clarification: the strictest decision wins (DECLINE > HOLD >
+    APPROVE), and reason_codes hold only the reasons of matched rules whose
+    decision is that winning decision, in evaluation order, de-duplicated,
+    with NONE dropped when another reason is present. matched_rules (built by
+    the caller) still lists every matched rule.
     """
     if not matched:
         return default["decision"], [default["reason"]]
     decision = max((r["then"]["decision"] for r in matched), key=SEVERITY.__getitem__)
     reasons: list = []
     for r in matched:
-        if r["then"]["reason"] not in reasons:
+        if r["then"]["decision"] == decision and r["then"]["reason"] not in reasons:
             reasons.append(r["then"]["reason"])
     if len(reasons) > 1 and "NONE" in reasons:
         reasons.remove("NONE")
